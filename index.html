@@ -311,41 +311,6 @@
             <option value="faizan_bday">7 Feb — Faizan's Birthday</option>
           </select>
         </div>
-
-        <div class="flex items-center gap-1.5 bg-white/85 border border-amber-300/50 rounded-full px-3 py-1.5 shadow-sm">
-          <button id="musicToggleBtn" onclick="toggleAmbientMusic()" class="flex items-center gap-1.5 text-xs font-semibold text-amber-800 hover:text-amber-950 transition">
-            <svg id="musicIconPlay" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="5 3 19 12 5 21 5 3"></polygon>
-            </svg>
-            <svg id="musicIconPause" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="6" y="4" width="4" height="16"></rect>
-              <rect x="14" y="4" width="4" height="16"></rect>
-            </svg>
-            <span id="musicBtnLabel">Ambient Melody</span>
-          </button>
-          <select id="musicMoodSelect" onchange="changeMusicMood(this.value)" class="bg-transparent text-[11px] font-medium text-stone-600 border-l border-amber-200 pl-1.5 focus:outline-none cursor-pointer">
-            <option value="sufi">Sufi Strings</option>
-            <option value="harp">Starlight Harp</option>
-            <option value="custom">Custom Track</option>
-          </select>
-          <label for="customAudioUpload" title="Upload your own song (MP3/WAV)" class="cursor-pointer text-amber-700 hover:text-amber-900 pl-1 border-l border-amber-200">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-            <input type="file" id="customAudioUpload" accept="audio/*" class="hidden" onchange="handleAudioUpload(event)" />
-          </label>
-        </div>
-
-        <button onclick="downloadWebsiteFile()" title="Download index.html for GitHub" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white text-xs font-semibold shadow-sm transition cursor-pointer">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>Download Site</span>
-        </button>
       </div>
     </div>
   </header>
@@ -1894,107 +1859,104 @@
       URL.revokeObjectURL(url);
     }
 
-    function downloadWebsiteFile() {
-      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'index.html';
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
     // =========================================================================
-    // 6. AMBIENT WEB AUDIO SYNTHESIZER & CUSTOM TRACK PLAYER
+    // 6. SLOW AUTOMATIC RANDOM AMBIENT SOUND SYNTHESIZER
     // =========================================================================
     let audioCtx = null;
-    let isMusicPlaying = false;
-    let musicInterval = null;
-    let currentMood = 'sufi';
-    let customAudioEl = null;
+    let slowSoundTimer = null;
+    let lastNoteFreq = 0;
 
-    const SCALES = {
-      sufi: [293.66, 329.63, 349.23, 440.00, 493.88, 587.33, 659.25],
-      harp: [261.63, 329.63, 392.00, 493.88, 523.25, 659.25, 783.99]
-    };
+    const GENTLE_RANDOM_NOTES = [
+      220.00, // A3
+      261.63, // C4
+      293.66, // D4
+      329.63, // E4
+      392.00, // G4
+      440.00, // A4
+      523.25, // C5
+      587.33  // D5
+    ];
 
-    function toggleAmbientMusic() {
-      if (isMusicPlaying) stopAmbientMusic();
-      else startAmbientMusic();
+    function triggerGentleRandomNote() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+
+      const candidates = GENTLE_RANDOM_NOTES.filter(f => f !== lastNoteFreq);
+      const freq = candidates[Math.floor(Math.random() * candidates.length)];
+      lastNoteFreq = freq;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const subOsc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+
+      osc.type = 'sine';
+      subOsc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      subOsc.frequency.setValueAtTime(freq * 0.5, now);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(900, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.032, now + 0.45);
+      gain.gain.exponentialRampToValueAtTime(0.0004, now + 4.4);
+
+      const subGain = audioCtx.createGain();
+      subGain.gain.setValueAtTime(0.0001, now);
+      subGain.gain.linearRampToValueAtTime(0.012, now + 0.5);
+      subGain.gain.exponentialRampToValueAtTime(0.0002, now + 4.4);
+
+      osc.connect(filter);
+      subOsc.connect(subGain);
+      subGain.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      subOsc.start(now);
+      osc.stop(now + 4.5);
+      subOsc.stop(now + 4.5);
     }
 
-    function startAmbientMusic() {
-      isMusicPlaying = true;
-      document.getElementById('musicIconPlay').classList.add('hidden');
-      document.getElementById('musicIconPause').classList.remove('hidden');
-      document.getElementById('musicBtnLabel').textContent = 'Pause Music';
+    function scheduleNextSlowRandomNote() {
+      if (slowSoundTimer) clearTimeout(slowSoundTimer);
+      const delayMs = 2400 + Math.floor(Math.random() * 2400);
+      slowSoundTimer = setTimeout(() => {
+        triggerGentleRandomNote();
+        scheduleNextSlowRandomNote();
+      }, delayMs);
+    }
 
-      if (currentMood === 'custom' && customAudioEl) {
-        customAudioEl.play().catch(() => {});
-        return;
-      }
+    function startAutoSlowRandomSound() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().then(() => {
+            if (audioCtx.state === 'running') {
+              triggerGentleRandomNote();
+              scheduleNextSlowRandomNote();
+            }
+          }).catch(() => {});
+        } else if (audioCtx.state === 'running') {
+          triggerGentleRandomNote();
+          scheduleNextSlowRandomNote();
+        }
+      } catch (e) {}
+    }
 
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-
-      let step = 0;
-      const playPluck = () => {
-        if (!isMusicPlaying || currentMood === 'custom') return;
-        const notes = SCALES[currentMood] || SCALES.sufi;
-        const freq = notes[step % notes.length];
-        step += (Math.random() > 0.35 ? 1 : 2);
-
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = currentMood === 'harp' ? 'sine' : 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.055, now + 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.4);
-
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 2.5);
+    function bindFirstInteractionAutoplayFallback() {
+      const unlockOnce = () => {
+        startAutoSlowRandomSound();
+        if (audioCtx && audioCtx.state === 'running') {
+          document.removeEventListener('pointerdown', unlockOnce);
+          document.removeEventListener('keydown', unlockOnce);
+        }
       };
-
-      playPluck();
-      musicInterval = setInterval(playPluck, 1150);
-    }
-
-    function stopAmbientMusic() {
-      isMusicPlaying = false;
-      document.getElementById('musicIconPlay').classList.remove('hidden');
-      document.getElementById('musicIconPause').classList.add('hidden');
-      document.getElementById('musicBtnLabel').textContent = 'Ambient Melody';
-      if (musicInterval) clearInterval(musicInterval);
-      if (customAudioEl) customAudioEl.pause();
-    }
-
-    function changeMusicMood(mood) {
-      currentMood = mood;
-      if (isMusicPlaying) {
-        stopAmbientMusic();
-        startAmbientMusic();
-      }
-    }
-
-    function handleAudioUpload(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      if (customAudioEl) customAudioEl.pause();
-      customAudioEl = new Audio(url);
-      customAudioEl.loop = true;
-      document.getElementById('musicMoodSelect').value = 'custom';
-      currentMood = 'custom';
-      stopAmbientMusic();
-      startAmbientMusic();
+      document.addEventListener('pointerdown', unlockOnce, { passive: true });
+      document.addEventListener('keydown', unlockOnce, { passive: true });
     }
 
     // =========================================================================
@@ -2138,6 +2100,8 @@
       renderCustomMemories();
       initAmbientCanvas();
       initCloudPersistence();
+      bindFirstInteractionAutoplayFallback();
+      startAutoSlowRandomSound();
       requestAnimationFrame(updateAllTimers);
     });
   </script>
